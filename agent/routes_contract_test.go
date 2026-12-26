@@ -13,6 +13,7 @@ func TestExistingRouteContracts(t *testing.T) {
 	// Ask the mux, never dispatch real system mutations on the test host.
 	paths := []string{
 		"/api/v1/health",
+		"/api/v1/home-geo",
 		"/api/v1/floorplan/pins",
 		"/api/v1/ports/history",
 		"/api/v1/radios",
@@ -69,8 +70,8 @@ func TestExistingRouteContracts(t *testing.T) {
 			t.Errorf("%s routed to %q", path, pattern)
 		}
 	}
-	if len(paths) != 48 {
-		t.Fatal("incomplete 4.0.5 route inventory")
+	if len(paths) != 49 {
+		t.Fatal("incomplete 4.0.6 route inventory")
 	}
 }
 

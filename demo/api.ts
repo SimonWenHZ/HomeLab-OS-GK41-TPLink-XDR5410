@@ -148,6 +148,7 @@ const ota = { currentVersion: "OpenWrt 25.12.7", status: "idle" };
 let pingCount = 0;
 
 const GET: Record<string, Handler> = {
+  "home-geo": () => ({ ok: true, source: "wan", lat: 31.23, lon: 121.47, city: "Shanghai", region: "Shanghai" }),
   "auth/status": () => ({ ok: true, authEnabled: true, authenticated: true, label: OPERATOR.name, method: "whitelist" }),
   telemetry: ({ q }) => telemetry(q),
   "analytics/traffic": ({ q }) => analytics.traffic(q),

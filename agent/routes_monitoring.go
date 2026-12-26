@@ -36,6 +36,25 @@ func (h monitoringRoutes) register(mux *http.ServeMux) {
 		writeJSON(w, map[string]any{"ok": true, "accepted": true})
 	})
 
+	mux.HandleFunc("/api/v1/home-geo", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
+			return
+		}
+		point, source, meta := a.homeGeo(r.Context())
+		body := map[string]any{"ok": true, "source": source}
+		if source != "" {
+			body["lat"] = point.Lat
+			body["lon"] = point.Lon
+		}
+		if meta.Region != "" || meta.City != "" {
+			body["region"] = meta.Region
+			body["city"] = meta.City
+			body["updatedAt"] = meta.UpdatedAt
+		}
+		writeJSON(w, body)
+	})
+
 	// ==================== PROXY AUTOPILOT ====================
 	mux.HandleFunc("/api/v1/autopilot/status", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

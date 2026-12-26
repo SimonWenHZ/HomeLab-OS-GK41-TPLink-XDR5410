@@ -56,6 +56,21 @@ type APNode struct {
 }
 
 // RoomMapping maps a Home Assistant entity or area identifier/keyword to a floorplan room.
+// GeoPoint is a WGS84 coordinate used for deployment-local map placement.
+type GeoPoint struct {
+	Lat float64 `json:"lat"`
+	Lon float64 `json:"lon"`
+}
+
+// Valid reports whether the point can be placed on a world map. 0,0 is the
+// zero value and therefore treated as unset.
+func (g GeoPoint) Valid() bool {
+	if !(g.Lat >= -90 && g.Lat <= 90 && g.Lon >= -180 && g.Lon <= 180) {
+		return false
+	}
+	return !(g.Lat == 0 && g.Lon == 0)
+}
+
 type RoomMapping struct {
 	RoomID   string `json:"roomId"`
 	RoomName string `json:"roomName"`
@@ -108,6 +123,9 @@ type SiteConfig struct {
 	Autopilot         AutopilotConfig          `json:"autopilot,omitempty"`
 	SpeedTest         SpeedTestConfig          `json:"speedTest,omitempty"`
 	ProxyView         ProxyViewConfig          `json:"proxyView,omitempty"`
+	// HomeGeo pins the map marker when the egress lookup is unavailable. The
+	// live lookup wins when it succeeds; this is the fallback.
+	HomeGeo *GeoPoint `json:"homeGeo,omitempty"`
 
 	// Fail-closed corruption markers populated when site.json exists on disk
 	// but fails to read or parse. Never serialized.

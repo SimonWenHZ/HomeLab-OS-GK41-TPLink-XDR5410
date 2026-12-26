@@ -3,15 +3,44 @@ import {
   IconChevronLeft as ChevronLeft,
   IconChevronRight as ChevronRight,
 } from "./v5/KubaiIcons";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { world } from "../data/trafficMap";
 import { fmtBytes, fmtCount, routeCount, trafficByRegion } from "../engine/regionTraffic";
+import { httpRequest } from "../lib/http.ts";
+import { HOME_FALLBACK, projectHome, routeArc, type HomeGeoPayload } from "../lib/homeGeo.ts";
 import type { LiveTrafficAnalyticsResponse } from "../engine/liveAdapter";
 
 type Region = ReturnType<typeof trafficByRegion>["rows"][number];
-// Fixed display point for this installation, derived from HA at whole-degree
-// precision. Neither the address nor precise coordinates enter the bundle.
-const home = [406, 150];
+// The marker keeps its fallback position when the lookup is unavailable, so a
+// failed placement must not turn into a page error.
+function keepFallbackHome(): null {
+  return null;
+}
+
+let homeGeoOnce: Promise<HomeGeoPayload | null> | null = null;
+
+// One request per page load, shared by every mounted map.
+function loadHomeGeo(): Promise<HomeGeoPayload | null> {
+  if (!homeGeoOnce) {
+    homeGeoOnce = httpRequest<HomeGeoPayload>("/api/v1/home-geo").catch(keepFallbackHome);
+  }
+  return homeGeoOnce;
+}
+
+function useHomePlace(): { point: [number, number]; place: string } {
+  const [state, setState] = useState<{ point: [number, number]; place: string }>({ point: HOME_FALLBACK, place: "" });
+  useEffect(() => {
+    let live = true;
+    loadHomeGeo().then(geo => {
+      if (!live || !geo || typeof geo.lat !== "number" || typeof geo.lon !== "number") return;
+      const point = projectHome(geo.lat, geo.lon);
+      const place = [geo.city, geo.region].filter(Boolean).join(" · ");
+      setState({ point, place: point === HOME_FALLBACK ? "" : place });
+    });
+    return () => { live = false; };
+  }, []);
+  return state;
+}
 const routes = ["direct", "proxy"] as const;
 const colors = { direct: "var(--u5-ok)", proxy: "var(--u5-blue)" };
 const land = Object.values(world).map(([, , d]) => d).join("");
@@ -19,10 +48,10 @@ const BaseMap = memo(function BaseMap() {
   return <path d={land} fill="var(--u5-hairline)" stroke="var(--u5-surface)" strokeWidth="1" />;
 });
 
-function RouteBundle({row, peak}: {row: Region; peak: number}) {
+function RouteBundle({row, peak, home}: {row: Region; peak: number; home: [number, number]}) {
   const [x,y] = world[row.code], [hx,hy] = home;
   const dx = x - hx, dy = y - hy, dist = Math.max(1, Math.hypot(dx,dy));
-  const lift = Math.min(175, 36 + dist * .27);
+  const {lift, lane} = routeArc(dist);
   const both = row.direct > 0 && row.proxy > 0;
   return (
     <g>
@@ -33,7 +62,7 @@ function RouteBundle({row, peak}: {row: Region; peak: number}) {
         // even when one of them weighs much less than the other.
         const shift = both && route === "proxy" ? (dist < 150 ? -1 : .46) : 1;
         return Array.from({length: count}, (_,i) => {
-          const offset = lift * shift + (i - (count-1)/2) * 12;
+          const offset = lift * shift + (i - (count-1)/2) * lane;
           const cx = (x + hx)/2 + (dx < 0 ? -dy : dy) / dist * offset;
           const cy = (y + hy)/2 - Math.abs(dx) / dist * offset;
           return <path key={route+i} data-route={route} d={`M${hx} ${hy} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${x} ${y}`}
@@ -69,6 +98,7 @@ export const TrafficRegions = memo(function TrafficRegions({
   onSelectCode?: (code: string) => void;
 }) {
   const {rows, peak, unknown} = trafficByRegion(data);
+  const home = useHomePlace();
   const [highlight, setHighlight] = useState("");
   const [hover, setHover] = useState("");
   const [page, setPage] = useState(0);
@@ -122,10 +152,10 @@ export const TrafficRegions = memo(function TrafficRegions({
           {rows.map(r => <path key={r.code} d={world[r.code][2]} fill="var(--u5-blue)"
             opacity={(selected && r.code !== selected ? .06 : .13 + .33*Math.sqrt(r.total / rows[0].total))} />)}
           {rows.map(row => <g key={row.code} opacity={selected && selected !== row.code ? .1 : 1}>
-            <RouteBundle row={row} peak={peak} />
+            <RouteBundle row={row} peak={peak} home={home.point} />
           </g>)}
-          <g transform={`translate(${home.join(" ")})`} fill="var(--u5-ink)">
-            <title>{tr("家庭网关")}</title>
+          <g transform={`translate(${home.point.join(" ")})`} fill="var(--u5-ink)">
+            <title>{home.place ? `${tr("家庭网关")} · ${home.place}` : tr("家庭网关")}</title>
             <circle r="20" opacity=".12" />
             <circle r="12" stroke="var(--u5-surface)" strokeWidth="3" />
             <path d="M-6 0 0-6 6 0V5H2V1H-2V5H-6Z" fill="var(--u5-surface)" />
