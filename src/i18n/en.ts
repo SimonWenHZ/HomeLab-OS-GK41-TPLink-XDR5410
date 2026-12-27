@@ -1767,6 +1767,7 @@ export const EN: Record<string, string> = {
   "2.4 GHz 信道": "2.4 GHz channel",
   "5G 峰值速率": "5G max rate",
   "{0} 台 5G 终端": "{0} 5G {0|client|clients}",
+  "{0} 台 5G 终端 · {1} 规格": "{0} 5G {0|client|clients} · {1} rating",
   "弱信号终端": "Weak clients",
   "已采 RSSI {0} / 在线 {1} 台": "RSSI for {0} / {1} online",
   "频谱与信道": "Spectrum & channels",
