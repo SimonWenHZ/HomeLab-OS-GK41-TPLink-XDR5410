@@ -61,8 +61,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Immutable hashed Vite bundles & static brand icons: cache-first
-  if (url.pathname.startsWith("/assets/") || SHELL_ASSETS.includes(url.pathname)) {
+  // Static brand icons only: cache-first. Bundles under /assets/ use fixed names
+  // with a ?v= build stamp, so caching them here would pile up one stale copy per
+  // release; the HTTP cache already keeps them fast.
+  if (SHELL_ASSETS.includes(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

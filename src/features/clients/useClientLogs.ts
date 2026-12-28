@@ -10,8 +10,8 @@ import { fetchDnsQueries, type DnsQueryRow } from "../../components/observe/api"
 
 export type AuditWindow = "1h" | "6h" | "24h" | "7d" | "30d" | "90d";
 
-export const TIMELINE_WINDOWS: AuditWindow[] = ["1h", "6h", "24h", "7d", "30d", "90d"];
-export const EVENT_WINDOWS: AuditWindow[] = ["24h", "7d", "30d", "90d"];
+export const TIMELINE_WINDOWS: AuditWindow[] = ["1h", "6h", "24h", "7d"];
+export const EVENT_WINDOWS: AuditWindow[] = ["24h", "7d"];
 
 export interface AggDomainRow {
   host: string;

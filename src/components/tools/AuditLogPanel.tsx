@@ -14,8 +14,6 @@ import {
 const WINDOWS = [
   { id: "24", label: tr("24 小时") },
   { id: "168", label: tr("7 天") },
-  { id: "720", label: tr("30 天") },
-  { id: "2160", label: tr("90 天") },
 ] as const;
 
 const FIELD_LABELS: Record<string, string> = {

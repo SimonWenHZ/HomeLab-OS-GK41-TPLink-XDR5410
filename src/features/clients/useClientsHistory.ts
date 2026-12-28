@@ -27,8 +27,6 @@ export const CLIENT_WINDOW_OPTIONS: Array<{ id: AuditWindow; label: string }> = 
   { id: "6h", label: "6h" },
   { id: "24h", label: "24h" },
   { id: "7d", label: "7d" },
-  { id: "30d", label: "30d" },
-  { id: "90d", label: "90d" },
 ];
 
 export function formatBandLabel(client: ClientDevice): string {

@@ -20,7 +20,9 @@ const (
 	ConfigDBFilename  = "homelab-config.db"
 	MetricsDBFilename = "homelab-metrics.db"
 
-	RetentionDays     = 90
+	// RetentionDays is 7: minute granularity only lives in the rolling 24h window,
+	// so a 7-day store stays around 30-40 MiB on M710Q/GK41 hardware.
+	RetentionDays     = 7
 	GranularityMinute = 60
 	GranularityHour   = 3600
 

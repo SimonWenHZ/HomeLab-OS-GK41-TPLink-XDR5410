@@ -174,7 +174,9 @@ var metricsMigrations = []migration{
 				udp_conns INTEGER NOT NULL DEFAULT 0,
 				PRIMARY KEY (granularity, ts, client_key)
 			) WITHOUT ROWID`,
-			`CREATE INDEX IF NOT EXISTS idx_cts_client ON client_traffic_series(client_key, granularity, ts)`,
+			// No secondary indexes here on purpose: every query on this table filters by
+			// (granularity, ts) only, and the client dimension is aggregated in Go
+			// (hydrate.go byHour), so idx_cts_client was pure write cost.
 
 			// 7. Normalized Traffic Flow Fact Table (standard rowid table so secondary indexes stay small).
 			// Minute rows retained 24h; hourly rows strictly capped at Top-50 domains per (hour, client_key)
@@ -195,8 +197,9 @@ var metricsMigrations = []migration{
 				conns INTEGER NOT NULL DEFAULT 0,
 				UNIQUE (granularity, ts, client_key, domain, proxy)
 			)`,
-			`CREATE INDEX IF NOT EXISTS idx_tfa_client ON traffic_flow_agg(granularity, client_key, ts)`,
-			`CREATE INDEX IF NOT EXISTS idx_tfa_domain ON traffic_flow_agg(granularity, domain, ts)`,
+			// idx_tfa_client / idx_tfa_domain were dropped: SQL on this table only ever
+			// filters (granularity, ts); client/domain ranking happens in Go memory.
+			// Together they used ~8 MB of the 31 MB store for zero query benefit.
 
 			// 8. Destination Country Traffic Aggregation (keyed by original dst IP geo, per AGENTS.md)
 			`CREATE TABLE IF NOT EXISTS dst_country_agg (

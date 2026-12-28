@@ -280,9 +280,12 @@ func (h systemRoutes) handleSystemBackup(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	filename := fmt.Sprintf("%s-backup-%s.tar.gz", backupFileStem(a.siteConfig().HostDisplayName()), time.Now().In(cstZone).Format("20060102-1504"))
+	// Fixed archive name (no date, no hash); the generation time goes into a header
+	// instead, so the on-disk / download name stays stable across releases.
+	filename := fmt.Sprintf("%s-backup.tar.gz", backupFileStem(a.siteConfig().HostDisplayName()))
 	w.Header().Set("Content-Type", "application/gzip")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("X-Backup-Generated-At", time.Now().In(cstZone).Format(time.RFC1123))
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	_, _ = io.Copy(w, file)
 }

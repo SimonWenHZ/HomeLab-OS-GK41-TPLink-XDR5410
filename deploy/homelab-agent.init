@@ -1,22 +1,71 @@
 #!/bin/sh /etc/rc.common
-# OpenWrt procd service for homelab-agent (serves HomeLab UI + real hardware API on :4180)
+# HomeLab OS console on the GK41 gateway: one Go binary, plain HTTP on the LAN,
+# no Docker and no reverse proxy in front of it.
+#
+# Paths come from /etc/homelab-agent.env (written by deploy/install-openwrt.sh);
+# nothing device-specific is hardcoded here, so the same file works whether the
+# data partition is SATA, NVMe or a TF card.
 
 START=95
 STOP=10
 USE_PROCD=1
+ENVF=/etc/homelab-agent.env
+
+# The agent refuses to start without a cgroup resource budget, but procd on this
+# image never enables the memory/cpu/pids controllers on the cgroup2 root, so the
+# limit files would be missing after every reboot. Turn them on first.
+enable_cgroup_controllers() {
+  [ -d /sys/fs/cgroup ] || return 0
+  case "$(cat /sys/fs/cgroup/cgroup.controllers 2>/dev/null)" in
+    *memory*) ;;
+    *) logger -t homelab-agent "cgroup2 memory controller unavailable, budget may fail"
+       return 1 ;;
+  esac
+  echo "+memory +cpu +pids" > /sys/fs/cgroup/cgroup.subtree_control 2>/dev/null
+  return 0
+}
 
 start_service() {
+  [ -f "$ENVF" ] || { logger -t homelab-agent "missing $ENVF, not starting"; return 1; }
+  # shellcheck disable=SC1090
+  . "$ENVF"
+  : "${HOMELAB_PORT:=4180}"
+  : "${HOMELAB_STATIC_DIR:=/overlay/homelab-os/dist}"
+  : "${HOMELAB_DATA_DIR:=/overlay/Software/HomeLab-OS}"
+  LISTEN="0.0.0.0:$HOMELAB_PORT"
+
+  # The data volume is mounted late (hotplug), so wait for it before starting.
+  tries=0
+  while [ $tries -lt 30 ]; do
+    if touch "$HOMELAB_DATA_DIR/.write-test" 2>/dev/null; then
+      rm -f "$HOMELAB_DATA_DIR/.write-test"
+      break
+    fi
+    tries=$((tries + 1))
+    sleep 1
+  done
+  if [ $tries -ge 30 ]; then
+    logger -t homelab-agent "data dir $HOMELAB_DATA_DIR not writable after 30s, not starting"
+    return 1
+  fi
+
+  enable_cgroup_controllers
+
+  MIHOMO_SECRET=""
+  if [ -f "$HOMELAB_DATA_DIR/agent.env" ]; then
+    # shellcheck disable=SC1090
+    . "$HOMELAB_DATA_DIR/agent.env"
+  fi
+
   procd_open_instance
   procd_set_param command /usr/local/bin/homelab-agent \
-    -listen 127.0.0.1:4180 \
-    -static /mnt/nvme-docker/apps/hl-home/dist \
-    -data /mnt/nvme-docker/apps/hl-home \
+    -listen "$LISTEN" \
+    -static "$HOMELAB_STATIC_DIR" \
+    -data "$HOMELAB_DATA_DIR" \
     -docker-sock /var/run/docker.sock \
     -mihomo-url http://127.0.0.1:9090
-  if [ -f /mnt/nvme-docker/apps/hl-home/agent.env ]; then
-    # shellcheck disable=SC1091
-    . /mnt/nvme-docker/apps/hl-home/agent.env
-    [ -n "$MIHOMO_SECRET" ] && procd_set_param env "MIHOMO_SECRET=$MIHOMO_SECRET" "TZ=CST-8" || procd_set_param env "TZ=CST-8"
+  if [ -n "$MIHOMO_SECRET" ]; then
+    procd_set_param env "MIHOMO_SECRET=$MIHOMO_SECRET" "TZ=CST-8"
   else
     procd_set_param env "TZ=CST-8"
   fi
@@ -24,4 +73,9 @@ start_service() {
   procd_set_param stdout 1
   procd_set_param stderr 1
   procd_close_instance
+}
+
+reload_service() {
+  stop
+  start
 }
