@@ -184,8 +184,14 @@ func selectWANUplinkServer(ctx context.Context, site config.SpeedTestConfig, met
 	return pickWANServer(ctx, site, meter, output, true)
 }
 
+// wanUploadConnections is how many parallel upload connections the Ookla half
+// of a WAN test opens. The library derives it from the core count when left at
+// zero, which drops well below what the console asks for on small boxes; ten is
+// the count the console asks for on this box, so it is pinned here.
+const wanUploadConnections = 10
+
 func pickWANServer(parent context.Context, site config.SpeedTestConfig, meter *TrafficMeter, output *json.Encoder, auto bool) (*speedtest.Server, string, error) {
-	client := NewWANClient(0, meter)
+	client := NewWANClient(wanUploadConnections, meter)
 	userCtx, cancel := context.WithTimeout(parent, 3*time.Second)
 	user, _ := client.FetchUserInfoContext(userCtx)
 	cancel()

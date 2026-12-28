@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -20,18 +21,30 @@ import (
 
 // Downstream is measured against public mirror images instead of speedtest.net:
 // the mirrors are reached directly on a domestic line, while most speedtest.net
-// sponsors throttle a single stream or sit behind a proxy hop. A single TCP
-// stream against a mirror that can fill the line is therefore the honest
-// ceiling, and the figure is reported as a lower bound.
+// sponsors throttle a single stream or sit behind a proxy hop.
+//
+// One TCP stream against a domestic mirror tops out well below a gigabit line,
+// so the run pulls several parallel range streams of the same image and counts
+// only their combined bytes. That is what a real multi-connection client does,
+// and it keeps the figure honest without pretending the mirror is a speedtest
+// server. The reported number is still a lower bound of the line.
 const (
 	wanDownloadWarmup  = 2500 * time.Millisecond
 	wanDownloadMeasure = 8 * time.Second
 	wanDownloadBudget  = 22 * time.Second
 	wanDownloadStall   = 3 * time.Second
+	// wanDownloadStreams is the number of parallel TCP connections opened at
+	// once. Ten is the count the console asks for on this box; more than that
+	// only adds handshakes against mirrors that already cap per-connection rate.
+	wanDownloadStreams = 10
 	// wanDownloadStartPC reads from this percentage into the image so the run
 	// never starts against a cached head or a partially warm CDN edge.
 	wanDownloadStartPC = 35
-	wanDownloadUA      = "Mozilla/5.0 (compatible; homelab-os speedtest)"
+	// wanDownloadChunkMin is the smallest slice worth handing to one stream; a
+	// shorter remainder is read by several streams from the same offset instead,
+	// because finishing a slice mid-window would pull the total rate down.
+	wanDownloadChunkMin = 64 << 20
+	wanDownloadUA       = "Mozilla/5.0 (compatible; homelab-os speedtest)"
 )
 
 const wanDownloadISO = "/ubuntu-releases/24.04/ubuntu-24.04.5-live-server-amd64.iso"
@@ -134,71 +147,148 @@ func measureWANDownloadSource(ctx context.Context, src config.SpeedTestSource, m
 	if err != nil {
 		return WANDownloadResult{}, err
 	}
-	start := int64(0)
+	base := int64(0)
 	if size > 0 {
-		start = size * wanDownloadStartPC / 100
+		base = size * wanDownloadStartPC / 100
 	}
-	body, err := openWANDownload(ctx, client, src, start)
-	if err != nil {
-		return WANDownloadResult{}, err
-	}
-	defer body.Close()
+
+	streamCtx, stopStreams := context.WithCancel(ctx)
+	defer stopStreams()
 
 	var read atomic.Int64
+	var active atomic.Int32
+	var lastMoveNano atomic.Int64
+	lastMoveNano.Store(time.Now().UnixNano())
+
+	bodies := make([]io.ReadCloser, 0, wanDownloadStreams)
+	var firstErr error
+	for i := 0; i < wanDownloadStreams; i++ {
+		body, openErr := openWANDownload(streamCtx, client, src, streamOffset(base, size, i))
+		if openErr != nil {
+			if firstErr == nil {
+				firstErr = openErr
+			}
+			continue
+		}
+		bodies = append(bodies, body)
+	}
+	defer func() {
+		for _, body := range bodies {
+			body.Close()
+		}
+	}()
+	if len(bodies) == 0 {
+		if firstErr == nil {
+			firstErr = fmt.Errorf("%s: no stream opened", src.Name)
+		}
+		return WANDownloadResult{}, firstErr
+	}
+	active.Store(int32(len(bodies)))
+
+	var wg sync.WaitGroup
+	for _, body := range bodies {
+		wg.Add(1)
+		go func(body io.ReadCloser) {
+			defer sysx.RecoverTask("wan.download_stream")
+			defer wg.Done()
+			defer active.Add(-1)
+			buf := make([]byte, 128*1024)
+			for {
+				n, readErr := body.Read(buf)
+				if n > 0 {
+					read.Add(int64(n))
+					lastMoveNano.Store(time.Now().UnixNano())
+				}
+				if readErr != nil {
+					return
+				}
+			}
+		}(body)
+	}
+	defer func() {
+		stopStreams()
+		wg.Wait()
+	}()
+
 	started := time.Now()
 	var warmed bool
 	var baselineAt time.Time
 	var baselineBytes int64
+	var mbps float64
 	record := WANSpeedSampler(started, 400*time.Millisecond, wanDownloadWarmup, func(point model.SpeedSample) {
 		_ = output.Encode(WANEvent{Phase: "down", SpeedSample: point})
 	})
-	lastMove := started
-	buf := make([]byte, 256*1024)
-	var mbps float64
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+
+measure:
 	for {
-		if err := ctx.Err(); err != nil {
-			return WANDownloadResult{}, err
-		}
-		n, readErr := body.Read(buf)
-		now := time.Now()
-		if n > 0 {
-			read.Add(int64(n))
-			lastMove = now
-		}
-		total := read.Load()
-		if !warmed && now.Sub(started) >= wanDownloadWarmup {
-			warmed = true
-			baselineAt = now
-			baselineBytes = total
-		}
-		if warmed {
-			if elapsed := now.Sub(baselineAt); elapsed >= wanDownloadMeasure {
-				measured := total - baselineBytes
+		select {
+		case <-ctx.Done():
+			return WANDownloadResult{}, ctx.Err()
+		case now := <-ticker.C:
+			total := read.Load()
+			if !warmed {
+				if now.Sub(started) >= wanDownloadWarmup {
+					warmed = true
+					baselineAt = now
+					baselineBytes = total
+					continue
+				}
+				if active.Load() == 0 {
+					return WANDownloadResult{}, fmt.Errorf("%s: all %d streams closed before the warmup window", src.Name, len(bodies))
+				}
+				continue
+			}
+			elapsed := now.Sub(baselineAt)
+			measured := total - baselineBytes
+			if elapsed >= wanDownloadMeasure {
 				if measured < 1<<20 {
 					return WANDownloadResult{}, fmt.Errorf("%s: only %d bytes inside the measurement window", src.Name, measured)
 				}
 				mbps = sysx.Round1(float64(measured) * 8 / 1e6 / elapsed.Seconds())
-				break
+				break measure
 			}
 			record(now, total, false)
-		}
-		if readErr != nil {
-			if errors.Is(readErr, io.EOF) && warmed && total-baselineBytes >= 1<<20 {
-				elapsed := now.Sub(baselineAt)
-				mbps = sysx.Round1(float64(total-baselineBytes) * 8 / 1e6 / elapsed.Seconds())
-				break
+			if active.Load() == 0 {
+				if measured < 1<<20 {
+					return WANDownloadResult{}, fmt.Errorf("%s: all streams closed with %d bytes read", src.Name, measured)
+				}
+				mbps = sysx.Round1(float64(measured) * 8 / 1e6 / elapsed.Seconds())
+				break measure
 			}
-			return WANDownloadResult{}, fmt.Errorf("%s: read interrupted: %w", src.Name, readErr)
-		}
-		if now.Sub(lastMove) > wanDownloadStall {
-			return WANDownloadResult{}, fmt.Errorf("%s: transfer stalled", src.Name)
+			if now.UnixNano()-lastMoveNano.Load() > int64(wanDownloadStall) {
+				return WANDownloadResult{}, fmt.Errorf("%s: transfer stalled", src.Name)
+			}
 		}
 	}
+	stopStreams()
+	wg.Wait()
+
 	_ = output.Encode(WANEvent{Phase: "down", SpeedSample: model.SpeedSample{
 		Ms:   time.Since(started).Milliseconds(),
 		Mbps: mbps,
 	}})
 	return WANDownloadResult{Mbps: mbps, Source: src.Name}, nil
+}
+
+// streamOffset gives stream i its own slice of the image so the connections do
+// not fight over the same bytes. Mirrors that ignore Range, or an image too
+// small to split, let every stream start from the same offset: the bytes are
+// still real traffic and the combined rate is what the line carried.
+func streamOffset(base, size int64, index int) int64 {
+	if size <= 0 {
+		return 0
+	}
+	remaining := size - base
+	if remaining < wanDownloadChunkMin*int64(wanDownloadStreams) {
+		return base
+	}
+	offset := base + int64(index)*(remaining/wanDownloadStreams)
+	if offset >= size {
+		return base
+	}
+	return offset
 }
 
 // probeWANDownloadSize asks for one byte so the start offset can land in the
