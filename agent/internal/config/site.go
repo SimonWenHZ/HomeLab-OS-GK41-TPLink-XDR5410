@@ -88,6 +88,11 @@ type SiteConfig struct {
 	RescuePort       int      `json:"rescuePort,omitempty"`
 	AllowedHosts     []string `json:"allowedHosts,omitempty"`
 	SpeedHosts       []string `json:"speedHosts,omitempty"`
+	// AllowRemoteAccess relaxes the source-IP gate so the console also answers
+	// requests arriving from outside the home LAN (a WAN port-forward or a public
+	// IPv6 address). Password login and the allowedHosts host check still apply,
+	// so exposing the port does not expose an unauthenticated console.
+	AllowRemoteAccess bool     `json:"allowRemoteAccess,omitempty"`
 	PrivateDomains   []string `json:"privateDomains,omitempty"`
 	ProtectedDomains []string `json:"protectedDomains,omitempty"`
 	APNodes          []APNode `json:"apNodes,omitempty"`

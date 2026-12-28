@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"flag"
 	"fmt"
 	"homelab-agent/internal/auth"
@@ -28,6 +29,13 @@ type Config struct {
 	DockerSocket string
 	MihomoURL    string
 	MihomoSecret string
+
+	// Optional HTTPS listener. Empty TLSListenAddr keeps the agent HTTP-only.
+	// The certificate pair is re-read on change, so an external ACME renewal
+	// takes effect without restarting the agent.
+	TLSListenAddr string
+	TLSCertFile   string
+	TLSKeyFile    string
 }
 
 var (
@@ -165,12 +173,17 @@ func verifyDataDir(dir string) error {
 	return nil
 }
 
-func shutdownAgent(srv *http.Server, agent *Agent) {
+func shutdownAgent(srv, tlsSrv *http.Server, agent *Agent) {
 	agent.life.cancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		_ = srv.Close()
+	}
+	if tlsSrv != nil {
+		if err := tlsSrv.Shutdown(ctx); err != nil {
+			_ = tlsSrv.Close()
+		}
 	}
 
 	workersDone := make(chan struct{})
@@ -271,6 +284,9 @@ func main() {
 	flag.StringVar(&cfg.DockerSocket, "docker-sock", "/var/run/docker.sock", "Docker unix socket path")
 	flag.StringVar(&cfg.MihomoURL, "mihomo-url", "http://127.0.0.1:9090", "Mihomo external controller URL")
 	flag.StringVar(&cfg.MihomoSecret, "mihomo-secret", os.Getenv("MIHOMO_SECRET"), "Mihomo external controller secret")
+	flag.StringVar(&cfg.TLSListenAddr, "listen-tls", "", "HTTPS listen address (empty disables the HTTPS listener)")
+	flag.StringVar(&cfg.TLSCertFile, "tls-cert", "", "TLS certificate chain file (PEM)")
+	flag.StringVar(&cfg.TLSKeyFile, "tls-key", "", "TLS private key file (PEM)")
 	flag.Parse()
 
 	// Refuse a data directory that would silently fork history (missing / unwritable /
@@ -299,16 +315,46 @@ func main() {
 	}
 
 	log.Printf("homelab-agent v%s listening on %s (static=%s, mihomo=%s)", AgentVersion, cfg.ListenAddr, cfg.StaticDir, cfg.MihomoURL)
-	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           agent.routes(),
-		BaseContext:       func(net.Listener) context.Context { return agent.life.ctx },
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		// WriteTimeout stays 0 globally because SSE/WebSocket/speedtest/download
-		// streams are long-lived; streaming handlers clear/manage deadlines via
-		// http.NewResponseController where needed.
+	newServer := func(addr string) *http.Server {
+		return &http.Server{
+			Addr:              addr,
+			Handler:           agent.routes(),
+			BaseContext:       func(net.Listener) context.Context { return agent.life.ctx },
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       60 * time.Second,
+			IdleTimeout:       120 * time.Second,
+			// WriteTimeout stays 0 globally because SSE/WebSocket/speedtest/download
+			// streams are long-lived; streaming handlers clear/manage deadlines via
+			// http.NewResponseController where needed.
+		}
+	}
+	srv := newServer(cfg.ListenAddr)
+	var tlsSrv *http.Server
+	if addr := strings.TrimSpace(cfg.TLSListenAddr); addr != "" {
+		if cfg.TLSCertFile == "" || cfg.TLSKeyFile == "" {
+			log.Fatal("-listen-tls requires both -tls-cert and -tls-key")
+		}
+		certs, err := newReloadingCert(cfg.TLSCertFile, cfg.TLSKeyFile)
+		if err != nil {
+			log.Fatalf("load TLS certificate: %v", err)
+		}
+		// The HTTPS listener is the public surface: allow remote sources on it and
+		// accept the certificate's own DNS names as console hosts.
+		if hosts := certDNSNamesFromFile(cfg.TLSCertFile); len(hosts) > 0 {
+			setTLSExposureHosts(hosts)
+		}
+		tlsSrv = newServer(addr)
+		tlsSrv.TLSConfig = &tls.Config{
+			MinVersion:     tls.VersionTLS12,
+			GetCertificate: certs.GetCertificate,
+		}
+		log.Printf("homelab-agent HTTPS listening on %s (cert=%s)", addr, cfg.TLSCertFile)
+		go func() {
+			defer recoverTask("tls-listen")
+			if err := tlsSrv.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {
+				log.Printf("https listener stopped: %v", err)
+			}
+		}()
 	}
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
@@ -318,7 +364,7 @@ func main() {
 		defer close(done)
 		sig := <-sigCh
 		log.Printf("received signal %v, flushing telemetry & shutting down...", sig)
-		shutdownAgent(srv, agent)
+		shutdownAgent(srv, tlsSrv, agent)
 	}()
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)

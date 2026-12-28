@@ -61,6 +61,9 @@ func isPrivateClientIPForSite(ipStr string, site *config.SiteConfig) bool {
 	if ip4 := ip.To4(); ip4 != nil && tailscaleCGNAT.Contains(ip4) {
 		return true
 	}
+	if site.AllowRemoteAccess {
+		return true
+	}
 	return false
 }
 
@@ -205,9 +208,12 @@ func securityMiddleware(next http.Handler) http.Handler {
 	speedLimiter := newSpeedHostLimiter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		site := activeSite()
-		// 1. Strict private LAN / Tailscale / Loopback source IP enforcement
+		// 1. Strict private LAN / Tailscale / Loopback source IP enforcement.
+		// When the HTTPS listener is configured it is the only surface exposed to
+		// the internet, so a TLS request is also admitted from a public source;
+		// port 4180 (plain HTTP) stays LAN-only.
 		ip, _ := clientIPHop(r)
-		if !isPrivateClientIPForSite(ip, site) {
+		if !isPrivateClientIPForSite(ip, site) && !tlsExposureAllowed(r) {
 			writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "access restricted to home LAN and Tailscale")
 			return
 		}
@@ -231,7 +237,7 @@ func securityMiddleware(next http.Handler) http.Handler {
 		if h, _, e := net.SplitHostPort(host); e == nil {
 			host = h
 		}
-		if !site.IsAllowedHost(host) {
+		if !site.IsAllowedHost(host) && !tlsExposureHostAllowed(host) {
 			writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "unrecognized console host")
 			return
 		}

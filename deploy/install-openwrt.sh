@@ -123,8 +123,10 @@ echo "[5/7] 安装二进制与启动参数"
 cp -f "$SRC/homelab-agent" "$BIN"
 chmod 0755 "$BIN"
 
-# HTTPS 监听：只在本机确实有 ACME 证书时才挂（与 M710Q 同一套探测，不写死域名）。
-# GK41 目前只在局域网用 HTTP，扫不到证书就自动跳过。
+# HTTPS 监听：只在本机确实有可用证书对时才挂，不写死域名、不写死路径。
+# 探测顺序：① ACME 独立证书 /etc/acme/<域名>/fullchain.cer + <域名>.key（M710Q 形态）
+#           ② uhttpd 自带证书 /etc/uhttpd.crt + /etc/uhttpd.key（GK41 形态，与 LuCI 共用一张）
+# 两处都扫不到就只跑 HTTP，不报错。
 TLS_CERT=""
 TLS_KEY=""
 TLS_PORT=""
@@ -138,6 +140,11 @@ for c in /etc/acme/*/fullchain.cer; do
   TLS_PORT="${HOMELAB_TLS_PORT:-4181}"
   break
 done
+if [ -z "$TLS_CERT" ] && [ -f /etc/uhttpd.crt ] && [ -f /etc/uhttpd.key ]; then
+  TLS_CERT=/etc/uhttpd.crt
+  TLS_KEY=/etc/uhttpd.key
+  TLS_PORT="${HOMELAB_TLS_PORT:-4181}"
+fi
 
 # 保留旧 env 里已有的 MIHOMO_SECRET 等附加项，只重写本脚本管理的行
 KEEP_ENV=""
