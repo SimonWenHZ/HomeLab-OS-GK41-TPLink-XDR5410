@@ -122,19 +122,47 @@ fi
 echo "[5/7] 安装二进制与启动参数"
 cp -f "$SRC/homelab-agent" "$BIN"
 chmod 0755 "$BIN"
-# 保留旧 env 里已有的 MIHOMO_SECRET 等附加项，只重写路径与端口
+
+# HTTPS 监听：只在本机确实有 ACME 证书时才挂（与 M710Q 同一套探测，不写死域名）。
+# GK41 目前只在局域网用 HTTP，扫不到证书就自动跳过。
+TLS_CERT=""
+TLS_KEY=""
+TLS_PORT=""
+for c in /etc/acme/*/fullchain.cer; do
+  [ -f "$c" ] || continue
+  d="${c%/*}"
+  k="$d/$(basename "$d").key"
+  [ -f "$k" ] || continue
+  TLS_CERT="$c"
+  TLS_KEY="$k"
+  TLS_PORT="${HOMELAB_TLS_PORT:-4181}"
+  break
+done
+
+# 保留旧 env 里已有的 MIHOMO_SECRET 等附加项，只重写本脚本管理的行
 KEEP_ENV=""
 if [ -f "$ENVF" ]; then
-  KEEP_ENV=$(grep -v -E '^HOMELAB_(PORT|STATIC_DIR|DATA_DIR)=' "$ENVF" 2>/dev/null || true)
+  KEEP_ENV=$(grep -v -E '^HOMELAB_(PORT|STATIC_DIR|DATA_DIR|TLS_PORT|TLS_CERT|TLS_KEY)=' "$ENVF" 2>/dev/null || true)
 fi
 {
   echo "# HomeLab-OS 运行参数（install.sh 生成；改完执行 /etc/init.d/homelab-agent restart）"
   echo "HOMELAB_PORT=$PORT"
   echo "HOMELAB_STATIC_DIR=$STATIC_DIR"
   echo "HOMELAB_DATA_DIR=$DATA_DIR"
+  if [ -n "$TLS_CERT" ]; then
+    echo "# HTTPS 入口（证书由 ACME 续期，agent 会重读，不用重启）"
+    echo "HOMELAB_TLS_PORT=$TLS_PORT"
+    echo "HOMELAB_TLS_CERT=$TLS_CERT"
+    echo "HOMELAB_TLS_KEY=$TLS_KEY"
+  fi
   [ -n "$KEEP_ENV" ] && echo "$KEEP_ENV"
 } > "$ENVF"
 chmod 600 "$ENVF"
+if [ -n "$TLS_CERT" ]; then
+  echo "  HTTPS 监听: 0.0.0.0:$TLS_PORT  证书: $TLS_CERT"
+else
+  echo "  未发现 ACME 证书，只开 HTTP"
+fi
 cp -f "$SRC/homelab-agent.init" /etc/init.d/homelab-agent
 chmod 0755 /etc/init.d/homelab-agent
 
