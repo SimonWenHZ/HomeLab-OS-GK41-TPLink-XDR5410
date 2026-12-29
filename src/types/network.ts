@@ -477,6 +477,8 @@ export interface NetworkSnapshot {
     memUsedGb?: number;
     memTotalGb?: number;
     tempC?: number;
+    /** Board-level temperature from the ACPI thermal zone (acpitz), not the CPU die. */
+    boardTempC?: number;
     fanRpm?: number;
     fan?: FanTelemetry;
     hardwareIo?: HardwareIOTelemetry;

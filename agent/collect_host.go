@@ -194,6 +194,7 @@ func (a *Agent) readSystem(conntrackTotal int) SystemTelemetry {
 		a.rates.mu.Unlock()
 	}
 	out.TempC = readCPUTempCPtr("/sys/class/thermal/thermal_zone*")
+	out.BoardTempC = readBoardTempCPtr("/sys/class/thermal/thermal_zone*", "/sys/class/hwmon")
 	if b, err := os.ReadFile("/sys/class/powercap/intel-rapl:0/energy_uj"); err == nil {
 		if uj, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64); err == nil {
 			now := time.Now()
@@ -236,6 +237,44 @@ func readCPUTempCPtr(zoneGlob string) *float64 {
 		return &v
 	}
 	return nil
+}
+
+// readBoardTempCPtr reads the ACPI thermal zone ("acpitz"), which the kernel exposes for the
+// board rather than for the CPU die. Falls back to the acpitz hwmon node when the board has no
+// ACPI thermal zone entry. Returns nil instead of inventing a value when neither exists.
+func readBoardTempCPtr(zoneGlob, hwmonRoot string) *float64 {
+	if zones, err := filepath.Glob(zoneGlob); err == nil {
+		for _, z := range zones {
+			if readTrim(filepath.Join(z, "type")) != "acpitz" {
+				continue
+			}
+			if v := milliToC(readTrim(filepath.Join(z, "temp"))); v != nil {
+				return v
+			}
+		}
+	}
+	names, err := filepath.Glob(filepath.Join(hwmonRoot, "hwmon*/name"))
+	if err != nil {
+		return nil
+	}
+	for _, namePath := range names {
+		if readTrim(namePath) != "acpitz" {
+			continue
+		}
+		if v := milliToC(readTrim(filepath.Join(filepath.Dir(namePath), "temp1_input"))); v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
+func milliToC(raw string) *float64 {
+	milli, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || milli <= 0 {
+		return nil
+	}
+	v := round1(milli / 1000.0)
+	return &v
 }
 
 func readTrim(p string) string {

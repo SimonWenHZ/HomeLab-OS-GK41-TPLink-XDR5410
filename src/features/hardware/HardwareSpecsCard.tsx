@@ -45,7 +45,16 @@ export function HardwareSpecsCard({
             : "text-[var(--u5-ok)]",
     },
     { label: "CPU PECI", value: fan?.cpuPeciC ? `${fan.cpuPeciC}°C` : "—", tone: "text-[var(--u5-ink)]" },
-    { label: tr("主板温度"), value: fan?.boardTempC ? `${fan.boardTempC}°C` : "—", tone: "text-[var(--u5-ink)]" },
+    {
+      label: tr("主板温度"),
+      value:
+        fan?.boardTempC && fan.boardTempC > 0
+          ? `${fan.boardTempC}°C`
+          : typeof snap.router.boardTempC === "number"
+            ? `${snap.router.boardTempC}°C`
+            : "—",
+      tone: "text-[var(--u5-ink)]",
+    },
     {
       label: tr("VRM 供电"),
       value: fan?.vrmTempC ? `${fan.vrmTempC}°C` : "—",

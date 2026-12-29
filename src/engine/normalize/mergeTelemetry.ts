@@ -99,6 +99,10 @@ export function mergeLiveTelemetry(
     memUsedGb: finiteNum(sys.memUsedGb),
     memTotalGb: typeof sys.memTotalGb === "number" && Number.isFinite(sys.memTotalGb) && sys.memTotalGb > 0 ? sys.memTotalGb : undefined,
     tempC: typeof sys.tempC === "number" && Number.isFinite(sys.tempC) && sys.tempC > 0 ? sys.tempC : undefined,
+    boardTempC:
+      typeof sys.boardTempC === "number" && Number.isFinite(sys.boardTempC) && sys.boardTempC > 0
+        ? sys.boardTempC
+        : undefined,
     fanRpm: sys.fan?.available === false ? undefined : finiteNum(sys.fanRpm) ?? finiteNum(sys.fan?.rpm),
     fan: sys.fan,
     hardwareIo: sys.hardwareIo,

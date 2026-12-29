@@ -185,6 +185,7 @@ export interface LiveTelemetryPayload {
     memTotalGb?: number;
     uptimeSec?: number;
     tempC?: number;
+    boardTempC?: number;
     cpuPowerW?: number;
     fan?: FanTelemetry;
     fanRpm?: number;
