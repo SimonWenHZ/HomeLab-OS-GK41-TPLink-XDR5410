@@ -34,7 +34,7 @@ function useFanCurveAlign() {
   useLayoutEffect(() => {
     if (typeof window === "undefined") return;
     const desktop = window.matchMedia("(min-width: 1024px)");
-    let raf = 0;
+    let timer = 0;
     const apply = () => {
       const card = document.querySelector<HTMLElement>("[data-align-fan-card]");
       const curve = document.querySelector<SVGSVGElement>("[data-align-fan-curve]");
@@ -53,25 +53,31 @@ function useFanCurveAlign() {
         card.dataset.alignShift = String(next);
       }
     };
+    // Coalesce with a timer rather than requestAnimationFrame: a tab that is not painting never
+    // runs rAF frames, and a pending rAF would then block every later re-measure for good.
     const schedule = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
+      if (timer) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
         apply();
-      });
+      }, 0);
     };
     schedule();
     const late = window.setTimeout(schedule, 800);
+    const late2 = window.setTimeout(schedule, 1600);
     window.addEventListener("resize", schedule);
+    document.addEventListener("visibilitychange", schedule);
     desktop.addEventListener("change", schedule);
     const ro = new ResizeObserver(schedule);
     for (const el of document.querySelectorAll("[data-align-fan-card],[data-align-flow],.u5-n150-stage")) ro.observe(el);
     return () => {
       window.clearTimeout(late);
+      window.clearTimeout(late2);
       window.removeEventListener("resize", schedule);
+      document.removeEventListener("visibilitychange", schedule);
       desktop.removeEventListener("change", schedule);
       ro.disconnect();
-      if (raf) cancelAnimationFrame(raf);
+      if (timer) window.clearTimeout(timer);
     };
   }, []);
 }
