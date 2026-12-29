@@ -94,7 +94,7 @@ export function PwmFanCurveSvg({ fan, cpuTemp, compact = false }: { fan?: FanTel
 
   return (
     <div ref={wrapRef} className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="xMidYMid meet" className="block w-full">
+      <svg data-align-fan-curve viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="xMidYMid meet" className="block w-full">
         <defs>
           <linearGradient id="u5-pwm-grad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--u5-blue)" stopOpacity="0.16" />
@@ -236,7 +236,7 @@ export function HardwareThermalSection({
   };
 
   return (
-    <section className="u5-m-card flex flex-col gap-3 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
+    <section data-align-fan-card className="u5-m-card flex flex-col gap-3 p-4 lg:!rounded-none lg:!border-0 lg:!bg-transparent lg:p-0 lg:!shadow-none">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="u5-sec-title">{tr("散热与风扇")}</span>
         <div className="flex flex-wrap items-center gap-2.5">

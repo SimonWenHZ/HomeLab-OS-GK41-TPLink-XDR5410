@@ -1,7 +1,7 @@
 import { tr } from "../../i18n/index.ts";
 import type { FanTelemetry, HardwareUSBDevice, NetworkSnapshot, StorageDrive } from "../../types/network";
 import { netArrayText } from "../../engine/routerIdentity.ts";
-import { fmtGb, fmtUptimeZh } from "../../components/v5/UniFiPrimitives";
+import { fmtUptimeZh } from "../../components/v5/UniFiPrimitives";
 
 export function HardwareSpecsCard({
   snap,
@@ -25,12 +25,6 @@ export function HardwareSpecsCard({
     typeof snap.router.memTotalGb === "number" &&
     snap.router.memTotalGb > 0;
   const memPct = hasMem ? Math.min(100, (snap.router.memUsedGb! / snap.router.memTotalGb!) * 100) : 0;
-  const dataDrives = snap.storage.filter(
-    (d) =>
-      !`${d.id} ${d.name} ${d.mountPoint}`.toLowerCase().includes("overlay") &&
-      !d.name.includes("系统") &&
-      d.mountPoint !== "/",
-  );
   const io = snap.router.hardwareIo;
   const portMacCounts: Record<string, number> = {};
   if (io?.lanPorts) {
@@ -225,35 +219,6 @@ export function HardwareSpecsCard({
             </div>
           ))}
         </dl>
-
-        {dataDrives.length > 0 && (
-          <div className="flex flex-col gap-2.5">
-            <div className="text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink-3)]">{tr("内置数据存储槽位")}</div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {dataDrives.map((d) => {
-                const pct = d.totalGb > 0 ? Math.min(100, (d.usedGb / d.totalGb) * 100) : 0;
-                const standby = d.state === "standby";
-                return (
-                  <div key={d.id} className="flex flex-col gap-1.5 rounded-[var(--u5-r-ctrl)] border border-[var(--u5-hairline)] bg-[var(--u5-subtle)]/55 px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">{d.model || d.name}</span>
-                      <span className={`u5-mono shrink-0 text-[length:var(--u5-fs-xs)] font-medium ${standby ? "text-[var(--u5-ink-3)]" : "text-[var(--u5-ok)]"}`}>
-                        {standby ? tr("休眠中") : d.tempC ? `${d.tempC}°C` : tr("活跃")}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--u5-border)]/70">
-                      <div className="h-full rounded-full bg-[var(--u5-blue)]" style={{ width: `${Math.max(2, pct)}%` }} />
-                    </div>
-                    <div className="u5-mono flex items-center justify-between text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                      <span>{d.interface} / {d.filesystem}</span>
-                      <span>{fmtGb(d.usedGb)} / {fmtGb(d.totalGb)}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
 
         <div className="flex flex-col gap-2 border-t border-[var(--u5-hairline)] pt-3">
           <div className="flex flex-col gap-1 text-[length:var(--u5-fs-sm)] md:flex-row md:items-center md:justify-between md:gap-0">

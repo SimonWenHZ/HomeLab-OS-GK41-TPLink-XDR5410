@@ -1,5 +1,5 @@
 import { tr } from "../../i18n/index.ts";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   IconCpu as Cpu,
   IconRadio as Radio,
@@ -21,10 +21,60 @@ import {
   portDirections,
 } from "../../features/hardware/HardwarePortsSection";
 import { HardwareThermalSection } from "../../features/hardware/HardwareThermalSection";
+import { dataDrivesOf, InternalStorageSlots } from "../../features/hardware/InternalStorageSlots";
 import { HardwareSpecsCard } from "../../features/hardware/HardwareSpecsCard";
 import { HardwareRadioSection } from "../../features/hardware/HardwareRadioSection";
 
 export { portDirections };
+
+// The fan chart and the port trend sit in different columns, so nothing keeps them level on
+// its own. Measure both and push the fan card down until the two charts start on the same
+// line; doing it from the DOM keeps it right at any window width or data length.
+function useFanCurveAlign() {
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return;
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    let raf = 0;
+    const apply = () => {
+      const card = document.querySelector<HTMLElement>("[data-align-fan-card]");
+      const curve = document.querySelector<SVGSVGElement>("[data-align-fan-curve]");
+      const flow = document.querySelector<HTMLElement>("[data-align-flow]");
+      if (!card) return;
+      if (!curve || !flow || !desktop.matches) {
+        card.style.marginTop = "";
+        card.dataset.alignShift = "0";
+        return;
+      }
+      const shift = Number(card.dataset.alignShift ?? "0");
+      const delta = flow.getBoundingClientRect().top - curve.getBoundingClientRect().top;
+      const next = Math.max(0, Math.round(shift + delta));
+      if (Math.abs(next - shift) > 1) {
+        card.style.marginTop = `${next}px`;
+        card.dataset.alignShift = String(next);
+      }
+    };
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        apply();
+      });
+    };
+    schedule();
+    const late = window.setTimeout(schedule, 800);
+    window.addEventListener("resize", schedule);
+    desktop.addEventListener("change", schedule);
+    const ro = new ResizeObserver(schedule);
+    for (const el of document.querySelectorAll("[data-align-fan-card],[data-align-flow],.u5-n150-stage")) ro.observe(el);
+    return () => {
+      window.clearTimeout(late);
+      window.removeEventListener("resize", schedule);
+      desktop.removeEventListener("change", schedule);
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+}
 
 export type HardwareSubTab = "ports" | "radio";
 
@@ -128,6 +178,8 @@ export function HardwareRadioV5({
     </div>
   );
 
+  useFanCurveAlign();
+
   if (subTab === "radio") {
     return (
       <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-4 py-4 lg:gap-6 lg:px-8 lg:py-6">
@@ -144,7 +196,7 @@ export function HardwareRadioV5({
       {mobileHeader}
       <div role="tabpanel" aria-label={tr("端口与硬件")} className="flex flex-col gap-4 lg:gap-6">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-8">
-          <div className="lg:col-span-5">
+          <div className="flex flex-col gap-6 lg:col-span-5">
             <HardwarePortsSection
               snap={snap}
               ports={ports}
@@ -164,6 +216,7 @@ export function HardwareRadioV5({
               compact={compact}
               onSelectPort={setSelectedPortId}
             />
+            <InternalStorageSlots drives={dataDrivesOf(snap.storage)} />
             <HardwareThermalSection snap={snap} fan={fan} nvmeDrive={nvmeDrive} compact={compact} />
           </div>
         </div>

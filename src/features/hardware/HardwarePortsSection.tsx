@@ -225,7 +225,7 @@ export function HardwarePortsSection({
                   <span className="text-[var(--rate-down)]">↓ {fmtCompactRate(peakDown)}</span>
                 </span>
               </div>
-              <div className="[&_.u5-mono>span:last-child>span:first-child:not(:only-child)]:!hidden">
+              <div data-align-flow className="[&_.u5-mono>span:last-child>span:first-child:not(:only-child)]:!hidden">
                 <DualAreaChart
                   downSeries={activePortChart.down}
                   upSeries={activePortChart.up}
