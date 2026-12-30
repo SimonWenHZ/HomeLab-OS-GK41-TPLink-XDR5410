@@ -975,3 +975,16 @@
     opacity: 0.3;
   }
 }
+
+/* 硬盘灯爆闪（10 Hz）：物理灯的触发源是"每条到达控制器的命令"，硬件展宽几十毫秒，
+   所以满载时看起来不是常亮而是高频闪 —— 亮 60 ms、灭 40 ms。 */
+@keyframes bk-hdd-burst {
+  0%, 60% { opacity: 1; }
+  60.01%, 100% { opacity: 0; }
+}
+.bk-hdd--burst {
+  animation: bk-hdd-burst 0.1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-hdd--burst { animation: none; opacity: 1; }
+}

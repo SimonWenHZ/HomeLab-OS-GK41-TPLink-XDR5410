@@ -3,6 +3,7 @@ import { memo, useEffect, useState, type ReactNode } from "react";
 import { ChassisLead } from "./ChassisLead";
 import { FanRotor } from "./FanRotor";
 import type { ChassisPort, ChassisSpec, EthernetPort, HardwareIOTelemetry } from "../types/network";
+import { useDiskPulse } from "../store/diskPulseStore";
 
 import { framePose, panelScaleY, presetPose, setShellMm, shell, useChassisOrbit, type Perspective } from "./useChassisOrbit";
 import { SpecLid, SpecPanel, SpecSide } from "./ChassisSpec";
@@ -283,6 +284,8 @@ type PanelProps = {
   artPrefix?: string;
 };
 function Face({ front, ports, io, online, still, artPrefix }: PanelProps & { front: boolean; still?: boolean }) {
+  // 硬盘灯按 500 ms 窗口内的完成命令数点灯：连续读写爆闪、单次命令点一下。
+  const diskPulse = useDiskPulse();
   const hit = (id: string, x: number, y: number, w: number, h: number, art: ReactNode) => (
     <g key={id} transform={`translate(${x} ${y})`} className={still ? undefined : "bk-hit"}>
       {front && artPrefix ? <g id={`${artPrefix}-${frontKeys.indexOf(id)}`}>{art}</g> : art}
@@ -345,15 +348,11 @@ function Face({ front, ports, io, online, still, artPrefix }: PanelProps & { fro
                 HDD
               </text>
               <circle r="9" fill="#0a100c" />
-              <circle r="6.6" fill={(io?.diskActiveMBs ?? 0) > 0 ? "#33fa69" : "#134327"} />
-              {!!io?.diskActiveMBs && (
-                <circle
-                  r="11"
-                  fill="#41fb72"
-                  className="bk-pulse"
-                  style={{ animationDuration: `${1.7 / (1 + Math.log10(1 + io.diskActiveMBs * 100))}s` }}
-                />
-              )}
+              <circle
+                r="6.6"
+                fill={(diskPulse?.run || diskPulse?.on) ? "#33fa69" : "#134327"}
+                className={diskPulse?.run ? (still ? undefined : "bk-hdd--burst") : undefined}
+              />
               <circle r="2.2" cx="-2" cy="-2" opacity=".6" />
             </>,
           )}

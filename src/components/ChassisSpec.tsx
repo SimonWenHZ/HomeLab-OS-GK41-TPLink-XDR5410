@@ -1,5 +1,6 @@
 import { memo, useId, type ReactNode } from "react";
 import type { ChassisPort, ChassisSpec, EthernetPort, HardwareIOTelemetry } from "../types/network";
+import { useDiskPulse } from "../store/diskPulseStore";
 import { HDMI_H, HDMI_PATHS, HDMI_W } from "./hdmiWordmark";
 
 // Geometry lives in millimetres of the real case: a panel viewBox is its own width and
@@ -178,7 +179,10 @@ function Port({ p, io, ports, online, still }: {
   const eth = p.kind === "rj45" ? ports.find((x) => x.id.toUpperCase() === p.id.toUpperCase()) : undefined;
   const usbIndex = Number(p.id.match(/(\d+)\s*$/)?.[1] ?? "0") - 1;
   const usbSlot = p.kind === "usb3" ? io?.usb3Slots?.[usbIndex] : p.kind === "usb2" ? io?.usb2Slots?.[usbIndex] : undefined;
-  const busy = (io?.diskActiveMBs ?? 0) > 0;
+  // 真机那颗读写灯认的是"每条到达控制器的命令"，不是字节速率，所以这里也按 500 ms
+  // 窗口里的完成命令数点灯：连续读写爆闪（10 Hz），单次命令只点一下。
+  const pulse = useDiskPulse();
+  const busy = pulse.run || pulse.on;
   switch (p.kind) {
     case "usb3":
     case "usb2":
@@ -204,8 +208,8 @@ function Port({ p, io, ports, online, still }: {
       return (
         <>
           <circle r={0.85} fill="#1a0a0a" stroke="#3a1f1f" strokeWidth={0.12} />
-          <circle r={0.62} fill={busy ? "#ff3b30" : "#3a1412"} />
-          {busy && !still && <circle r={1.5} fill="#ff3b30" opacity={0.35} className="bk-pulse" />}
+          <circle r={0.62} fill={busy ? "#ff3b30" : "#3a1412"}
+            className={busy && pulse.run && !still ? "bk-hdd--burst" : undefined} />
         </>
       );
     case "mic":
