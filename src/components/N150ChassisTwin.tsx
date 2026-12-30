@@ -14,6 +14,7 @@ import type { ChassisSpec, EthernetPort, HardwareIOTelemetry, NetworkSnapshot } 
 import { FanControlCard } from "./FanControlCard";
 import { N150Chassis, frontKeysOf, rearKeysOf, type Perspective } from "./N150Chassis";
 import { SpecPortIcon } from "./ChassisSpec";
+import { useDiskPulse } from "../store/diskPulseStore";
 import {
   ExplodedInspector,
   N150ExplodedView,
@@ -259,6 +260,25 @@ function TFLegendIcon() {
   );
 }
 
+/** Drive lamp on the legend, same mark as the M93P face: the printed battery above the
+ *  round indicator bore, with the bore dot riding the same 500 ms pulse as the machine. */
+function HddLegendIcon() {
+  const pulse = useDiskPulse();
+  const lit = pulse.run || pulse.on;
+  return (
+    <svg className="bk-io" viewBox="-20 -16 40 32" aria-hidden="true" fill="none"
+      stroke="var(--u5-ink-3)" strokeWidth="1.5" strokeLinecap="round">
+      <ellipse cx={0} cy={-9.4} rx={4.2} ry={1.6} />
+      <path d="M-4.2 -9.4V-2.6A4.2 1.6 0 0 0 4.2 -2.6V-9.4" />
+      <path d="M-4.2 -9.4A4.2 1.6 0 0 1 4.2 -9.4" />
+      <circle cx={0} cy={5.6} r={5.4} />
+      <circle cx={0} cy={5.6} r={2.2} stroke="none"
+        fill={lit ? "#ff3a2e" : "var(--u5-ink-3)"} opacity={lit ? 1 : 0.5}
+        className={lit ? `bk-hdd-dot${pulse.run ? " bk-hdd--burst" : ""}` : undefined} />
+    </svg>
+  );
+}
+
 export function FrontPorts({active,select,io,artPrefix,spec,ports=[]}: {
   active: string; select: (id: string) => void; io?: HardwareIOTelemetry; artPrefix: string;
   spec?: ChassisSpec; ports?: EthernetPort[];
@@ -272,7 +292,9 @@ export function FrontPorts({active,select,io,artPrefix,spec,ports=[]}: {
     return (
       <button key={id} type="button" aria-pressed={id === active}
         aria-label={`${id} / ${value}`} title={`${id} / ${value}`} onClick={() => select(id)}>
-        {configured ? (
+        {id === "HDD" ? (
+          <HddLegendIcon />
+        ) : configured ? (
           <SpecPortIcon p={configured} ports={ports} io={io} online />
         ) : (
           <svg className="bk-io" viewBox={frontBounds(id)} aria-hidden="true" fill="#f4f5f6">
