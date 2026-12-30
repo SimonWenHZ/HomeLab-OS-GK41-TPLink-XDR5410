@@ -41,6 +41,14 @@ export function PortRates({ port }: { port: EthernetPort }) {
   );
 }
 
+/** 机箱 DMI 报的是 OEM 全称（/tmp/sysinfo/model 里写着 BESSTAR TECH LIMITED GK41），
+ *  页面上按品牌名显示成 MinisForum GK41；其它机型的字符串原样透传。 */
+function displayModel(model: string | undefined): string {
+  const m = (model ?? "").trim();
+  if (!m) return "";
+  return m.replace(/^BESSTAR\s+TECH\s+LIMITED\s+/i, "MinisForum ");
+}
+
 export function HardwarePortsSection({
   snap,
   ports,
@@ -75,7 +83,7 @@ export function HardwarePortsSection({
       {!compact && (
         <div className="flex flex-col gap-0.5">
           <span className="whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-            {snap.router.model || tr("机型未上报")}
+            {displayModel(snap.router.model) || tr("机型未上报")}
           </span>
           <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {snap.router.cpuModel || tr("处理器未上报")} / {snap.router.osVersion}
