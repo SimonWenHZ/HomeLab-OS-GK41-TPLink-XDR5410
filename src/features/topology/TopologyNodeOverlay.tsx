@@ -12,6 +12,7 @@ import {
 import type { NetworkSnapshot } from "../../types/network";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { HardwareGlyph as UnifiedHardwareGlyph } from "../../components/HardwareGlyph";
+import { useTelemetrySlice } from "../../store/telemetryStore";
 import { rateLabel, type TopoNode } from "./topologyGraph";
 
 function TopologyNodeGlyph({
@@ -31,6 +32,9 @@ function TopologyNodeGlyph({
   badgeIcon?: TopoNode["badgeIcon"];
   count?: number;
 }) {
+  // 主路由画的就是这台 GK41 本身：机箱规格取自 site.json，和「端口与硬件」页同一套
+  // 面板，不给 spec 的话 N150Chassis 会退回参考机箱（通用方盒子）。
+  const gatewayChassis = useTelemetrySlice((s) => s.snap.router.chassis);
   if (kind === "ssid") {
     const col = badgeColor || "var(--u5-blue)";
     const renderIcon = () => {
@@ -63,7 +67,7 @@ function TopologyNodeGlyph({
     );
   }
   if (kind === "isp" && carrierId !== "telecom") return <IspCarrierLogo carrierId={carrierId} size={40} />;
-  return <UnifiedHardwareGlyph kind={kind} ports={ports} size="md" />;
+  return <UnifiedHardwareGlyph kind={kind} ports={ports} chassis={kind === "gateway" ? gatewayChassis : undefined} size="md" />;
 }
 
 export function TopologyNodeOverlay({
