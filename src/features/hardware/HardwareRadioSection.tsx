@@ -98,7 +98,17 @@ function radioChannelLabel(radio: LiveRadioStat): string {
   return `CH ${radio.channel}`;
 }
 
+// A row produced by the router's own spare radio instead of by the AP. That
+// card lives in a closed box, so it can name the operating channel and nothing
+// else: no neighbour table, no noise floor.
+const PROBE_5G_SOURCE = "probe-5g";
+
+function isProbeRadio(radio: LiveRadioStat): boolean {
+  return radio.source === PROBE_5G_SOURCE;
+}
+
 function radioNeighborText(radio: LiveRadioStat): string {
+  if (isProbeRadio(radio)) return tr("未测（探针位置）");
   const overlap = radioOverlapNeighbors(radio);
   if (overlap) {
     const strength = overlap.strongest ? tr(" / 相对 {0}", overlap.strongest) : "";
@@ -132,6 +142,17 @@ function bandChannelSummary(radio: LiveRadioStat | undefined, fallbackCount: num
       statusTone: "text-[var(--u5-ink-3)]",
       channelTag: "",
       subText: tr("{0} 台在线", fallbackCount),
+    };
+  }
+  if (isProbeRadio(radio)) {
+    // The probe answers "which channel", never "how busy": say that in the card
+    // instead of scoring an air it cannot hear.
+    const widthPart = radio.widthMhz ? `${radio.widthMhz} MHz` : fmtFreqGhz(radio.freqGhz);
+    return {
+      statusLabel: tr("仅测信道"),
+      statusTone: "text-[var(--u5-ink-3)]",
+      channelTag: radioChannelLabel(radio),
+      subText: tr("{0} · GK41 探针实测，无邻居数据", widthPart),
     };
   }
   const scanned = radio.neighborsScanned === true;
@@ -384,6 +405,9 @@ function RadioAirtimeTable({
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{r.ssid || r.iface}</span>
                         <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{r.band}</span>
+                        {isProbeRadio(r) && (
+                          <span className="u5-mono shrink-0 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("GK41 探针")}</span>
+                        )}
                       </div>
                       <span className={`u5-badge ${verdict.cls}`}>{verdict.label}</span>
                     </div>
@@ -449,7 +473,12 @@ function RadioAirtimeTable({
                           {tr("{0} / {1} 台终端", r.iface, r.clientsCount)}
                         </div>
                       </td>
-                      <td className="u5-mono whitespace-nowrap">{r.band}</td>
+                      <td className="u5-mono whitespace-nowrap">
+                        {r.band}
+                        {isProbeRadio(r) && (
+                          <span className="ml-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">{tr("GK41 探针")}</span>
+                        )}
+                      </td>
                       <td className="u5-mono whitespace-nowrap font-medium">
                         {radioChannelLabel(r)} / {r.widthMhz ? `${r.widthMhz} MHz` : fmtFreqGhz(r.freqGhz)}
                         <span className="ml-1.5 text-[length:var(--u5-fs-xs)] font-normal text-[var(--u5-ink-3)]">{fmtFreqGhz(r.freqGhz)}</span>
@@ -675,9 +704,9 @@ export function HardwareRadioSection({
               <ChannelHistogramSvg radio={radio2gActive} compact={compact} />
             ) : (
               <div className="flex h-[176px] flex-col items-center justify-center gap-1.5 rounded-[var(--u5-r-panel)] bg-[var(--u5-subtle)] px-4 text-center">
-                <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-2)]">{tr("无可用的 5 GHz 实测射频扫描数据")}</span>
+                <span className="text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-2)]">{tr("5 GHz 邻居无法测量")}</span>
                 <span className="u5-mono text-[length:var(--u5-fs-xs)] leading-relaxed text-[var(--u5-ink-3)]">
-                  {tr("该固件单射频扫描最多回报 1 条邻居，样本不足，不做频谱与柱状图")}
+                  {tr("工作信道与带宽由 GK41 探针实测（位置在弱电箱）；该固件不回报 5 GHz 邻居，因此不做频谱与柱状图")}
                 </span>
               </div>
             )}

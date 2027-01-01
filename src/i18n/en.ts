@@ -1766,6 +1766,13 @@ export const EN: Record<string, string> = {
   "带内 {0} 个{1}{2}": "In-band {0} {0|neighbor|neighbors}{1}{2}",
   "（共 {0} 个）": " ({0} total)",
   "5 GHz 信道": "5 GHz channel",
+  // 5 GHz rows measured by the router's own spare radio (features/hardware/HardwareRadioSection.tsx)
+  "GK41 探针": "GK41 probe",
+  "仅测信道": "Channel only",
+  "{0} · GK41 探针实测，无邻居数据": "{0} · measured by GK41 probe, no neighbour data",
+  "未测（探针位置）": "Not measured (probe position)",
+  "5 GHz 邻居无法测量": "5 GHz neighbours cannot be measured",
+  "工作信道与带宽由 GK41 探针实测（位置在弱电箱）；该固件不回报 5 GHz 邻居，因此不做频谱与柱状图": "Operating channel and width come from the GK41 probe inside the utility box; this firmware reports no 5 GHz neighbours, so no spectrum or bar chart",
   "2.4 GHz 信道": "2.4 GHz channel",
   "5G 峰值速率": "5G max rate",
   "{0} 台 5G 终端": "{0} 5G {0|client|clients}",

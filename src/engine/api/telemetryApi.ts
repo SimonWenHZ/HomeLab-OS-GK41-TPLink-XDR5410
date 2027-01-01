@@ -454,6 +454,8 @@ export interface LiveRadioStat {
   /** Strongest neighbour on the AP's own 0..100 relative scale; not dBm. */
   neighborStrength?: number;
   neighborByChannel?: { channel: number; count: number; strongest: number }[];
+  /** Set when a row comes from a collector other than the AP itself, e.g. "probe-5g". */
+  source?: string;
 }
 
 export interface LiveRadioHistoryPoint {

@@ -191,7 +191,45 @@ func (a *Agent) fetchTPLinkAPRadios(parent context.Context, site *config.SiteCon
 	if len(out) == 0 {
 		return nil, false
 	}
+	out = append(out, a.collectTPLinkProbe5G(ctx, site, out)...)
 	return out, true
+}
+
+// collectTPLinkProbe5G adds the router's own 5 GHz reading. This firmware never
+// reports its operating 5 GHz channel and leaves the 5 GHz neighbour table
+// empty, so the channel has to come from the spare card; the row carries no
+// neighbour evidence, which keeps the panel honest about what is not measured.
+func (a *Agent) collectTPLinkProbe5G(ctx context.Context, site *config.SiteConfig, radios []RadioTelemetry) []RadioTelemetry {
+	base := ""
+	for _, r := range radios {
+		if r.Band == "2.4 GHz" && strings.TrimSpace(r.SSID) != "" {
+			base = r.SSID
+			break
+		}
+	}
+	clients5g := 0
+	if nodes := tplinkRadioNodes(site); len(nodes) > 0 {
+		if hosts, err := a.tplinkAPClient(site, nodes[0]).FetchHosts(ctx); err == nil {
+			clients5g = countBand5Stations(hosts)
+		}
+	}
+	radio, ok := probeRadio5G(ctx, base, clients5g)
+	if !ok {
+		return nil
+	}
+	return []RadioTelemetry{radio}
+}
+
+// countBand5Stations counts the 5 GHz stations the mesh reports. Every node
+// answers with the whole mesh table, so one fetch is enough.
+func countBand5Stations(hosts []tplinkap.Host) int {
+	count := 0
+	for _, h := range hosts {
+		if h.Wireless && h.Band == tplinkap.Band5 {
+			count++
+		}
+	}
+	return count
 }
 
 // collectTPLinkNodeRadios reads one AP's 2.4 GHz configuration, station count,

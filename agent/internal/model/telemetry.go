@@ -392,6 +392,10 @@ type RadioTelemetry struct {
 	// NeighborByChannel groups the neighbours by channel; frequencies outside
 	// the band are dropped by the collector.
 	NeighborByChannel []ChannelNeighbor `json:"neighborByChannel,omitempty"`
+	// Source names the collector that produced the row when it is not the AP
+	// itself, e.g. "probe-5g" for the router's own spare radio. Empty on the
+	// normal path so older rows keep reading as AP-reported.
+	Source string `json:"source,omitempty"`
 }
 
 type APNodeTelemetry struct {
