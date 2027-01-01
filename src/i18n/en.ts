@@ -1763,6 +1763,8 @@ export const EN: Record<string, string> = {
   "该固件单射频扫描最多回报 1 条邻居，样本不足，不做频谱与柱状图": "This firmware returns at most one 5 GHz neighbor per sweep, too few for a spectrum or bar chart",
   "{0} / {1} 台终端": "{0} / {1} clients",
   "{0} 个{1}": "{0}{1}",
+  "带内 {0} 个{1}{2}": "In-band {0} {0|neighbor|neighbors}{1}{2}",
+  "（共 {0} 个）": " ({0} total)",
   "5 GHz 信道": "5 GHz channel",
   "2.4 GHz 信道": "2.4 GHz channel",
   "5G 峰值速率": "5G max rate",

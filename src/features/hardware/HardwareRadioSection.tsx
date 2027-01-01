@@ -40,9 +40,48 @@ function signalBadgeClass(dbm: number | null): string {
   return "text-[var(--u5-ink-3)]";
 }
 
-// A radio is judged crowded from the co-channel/strong-neighbour pair on the SSH
-// path, and from the total neighbour count when the AP only reports a sweep.
+// 2.4 GHz channels sit 5 MHz apart, so a 20 MHz-wide radio covers its own
+// channel plus two on either side: the radius is width / 10. The firmware only
+// publishes a per-channel neighbour table for this band, so nothing here applies
+// to 5 GHz.
+function neighborOverlapRadius(radio: LiveRadioStat): number {
+  const width = typeof radio.widthMhz === "number" && radio.widthMhz > 0 ? radio.widthMhz : 20;
+  return Math.max(1, Math.round(width / 10));
+}
+
+interface OverlapNeighbors {
+  count: number;
+  strongest: number;
+}
+
+// Neighbours whose passband actually touches this radio's. A sweep total says
+// how busy the band looks from here, not how much of it lands on this channel:
+// ten neighbours spread over CH1/6/11 leave the channel we sit on quiet.
+function radioOverlapNeighbors(radio: LiveRadioStat): OverlapNeighbors | null {
+  const entries = radio.neighborByChannel ?? [];
+  if (entries.length === 0 || radio.channelAuto || !(radio.channel > 0)) return null;
+  const radius = neighborOverlapRadius(radio);
+  let count = 0;
+  let strongest = 0;
+  for (const entry of entries) {
+    if (Math.abs(entry.channel - radio.channel) > radius) continue;
+    count += entry.count;
+    if (entry.strongest > strongest) strongest = entry.strongest;
+  }
+  return { count, strongest };
+}
+
+// In-band thresholds. Three overlapping neighbours, or one loud enough to take
+// the airtime by itself (the firmware's 0..100 scale, roughly -70 dBm at 60).
+const OVERLAP_CROWDED_COUNT = 3;
+const OVERLAP_CROWDED_STRENGTH = 60;
+
+// A radio is judged crowded from its own passband when the AP reports a
+// per-channel table; otherwise from the co-channel/strong-neighbour pair on the
+// SSH path, and from the total sweep count as the last resort.
 function radioCrowded(radio: LiveRadioStat): boolean {
+  const overlap = radioOverlapNeighbors(radio);
+  if (overlap) return overlap.count >= OVERLAP_CROWDED_COUNT || overlap.strongest >= OVERLAP_CROWDED_STRENGTH;
   if (radio.neighborsScanned === true) return (radio.neighborTotal ?? 0) >= 6;
   return radio.coChannelExternal >= 3 || radio.strongNeighbors >= 6;
 }
@@ -60,6 +99,12 @@ function radioChannelLabel(radio: LiveRadioStat): string {
 }
 
 function radioNeighborText(radio: LiveRadioStat): string {
+  const overlap = radioOverlapNeighbors(radio);
+  if (overlap) {
+    const strength = overlap.strongest ? tr(" / 相对 {0}", overlap.strongest) : "";
+    const total = radio.neighborTotal ? tr("（共 {0} 个）", radio.neighborTotal) : "";
+    return tr("带内 {0} 个{1}{2}", overlap.count, strength, total);
+  }
   if (radio.neighborsScanned === true) {
     const strength = radio.neighborStrength ? tr(" / 相对 {0}", radio.neighborStrength) : "";
     return tr("{0} 个{1}", radio.neighborTotal ?? 0, strength);
